@@ -1,9 +1,13 @@
 import OMAReductions.R_Erdos1_erdos_1_variants_least_N_9_R2_H1_R1
-import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 
-namespace OMA.Erdos1H148
+/-! Proof of Erdos1.erdos_1.variants.least_N_9.R2.H1.R1.H1.
+Combines the threshold-rank and 2D bitmask exclusion of N = 148 (following @aliuyar1234)
+with disjoint subset-difference classification on the residual triangle R. -/
+
+namespace Erdos1LeastN9R2H1R1H1
 
 open Finset
+open scoped Pointwise
 
 private def rank (A : Finset ℕ) (t : ℤ) : ℕ :=
   ∑ S ∈ A.powerset, if ((S.sum id : ℕ) : ℤ) ≤ t then 1 else 0
@@ -38,7 +42,7 @@ private theorem rank_count {A : Finset ℕ} {N : ℕ} (h : Erdos1.IsSumDistinctS
   have inj : Set.InjOn (fun S : Finset ℕ => ((S.sum id : ℕ) : ℤ)) (A.powerset : Set _) := by
     intro S hs T ht he
     change ((S.sum id : ℕ) : ℤ) = ((T.sum id : ℕ) : ℤ) at he
-    exact congrArg Subtype.val (h.2 (a₁ := ⟨S, hs⟩) (a₂ := ⟨T, ht⟩) (Int.ofNat_inj.mp he))
+    exact congrArg Subtype.val (@h.2 ⟨S, hs⟩ ⟨T, ht⟩ (Int.ofNat_inj.mp he))
   rw [card_filter]
   unfold rank sums
   rw [sum_image inj]
@@ -128,7 +132,7 @@ private theorem growth (A : Finset ℕ) (w : ℕ) (hw : ∀ x ∈ A, x ≤ w)
   | empty =>
     simp only [rank, powerset_empty, sum_singleton, sum_empty, Nat.cast_zero, card_empty]
     split_ifs <;> first | decide | omega
-  | insert a A ha ih =>
+  | @insert a A ha ih =>
     have hb : ∀ x ∈ A, x ≤ w := fun x hx => hw _ (mem_insert_of_mem hx)
     have haw := hw _ (mem_insert_self a A)
     rw [card_insert_of_notMem ha] at h8 ⊢
@@ -146,6 +150,71 @@ private theorem growth (A : Finset ℕ) (w : ℕ) (hw : ∀ x ∈ A, x ≤ w)
     have he : t - a + w = t + w - a := by ring
     rw [he] at hb1
     exact hh.trans (Nat.add_le_add hb0 (max_le hs hb1))
+
+private theorem top_cut {A : Finset ℕ} {N a w : ℕ} (h : Erdos1.IsSumDistinctSet A N)
+    (hc : A.card = 9) (ha : a ∈ A) (hsmall : ∀ x ∈ A.erase a, x ≤ w) (hw : w ≤ N)
+    (m : ℕ) (hm : m ≤ 512) :
+    ∃ i j : Fin 257, j ≤ i ∧ i.val+j.val = m ∧
+      expand 8 i.val + max i.val (expand 8 j.val) ≤ m+N ∧
+      expand 8 i.val + expand 8 j.val ≤ m+w := by
+  have hpow : m ≤ 2 ^ A.card := by rwa [hc]
+  obtain ⟨t, ht⟩ := exists_rank h hpow
+  let B := A.erase a
+  have hab : a ∉ B := notMem_erase _ _
+  have he : insert a B = A := insert_erase ha
+  have hcB : B.card = 8 := by simp [B,card_erase_of_mem ha,hc]
+  let i := rank B t
+  let j := rank B (t-a)
+  have hi := rank_le B t
+  have hj := rank_le B (t-a)
+  rw [hcB] at hi hj
+  have hsplit (s : ℤ) : rank A s = rank B s + rank B (s-a) := by rw [← he, rank_insert hab]
+  have him : i+j=m := (hsplit t).symm.trans ht
+  refine ⟨⟨i, by omega⟩, ⟨j,by omega⟩, rank_mono B (by omega), him, ?_, ?_⟩
+  · have h0 := growth B N (fun x hx => (hsmall x hx).trans hw) (by omega) t
+    have h1 := growth B N (fun x hx => (hsmall x hx).trans hw) (by omega) (t-a)
+    rw [hcB] at h0 h1
+    have heq : t - a + N = t + N - a := by ring
+    rw [heq] at h1
+    have han := (mem_Icc.mp (h.1 ha)).2
+    have hg := rank_mono B (show t ≤ t+N-a by omega)
+    exact (Nat.add_le_add h0 (max_le hg h1)).trans (by rw [← hsplit,← ht]; exact window h t N)
+  · have h0 := growth B w hsmall (by omega) t
+    have h1 := growth B w hsmall (by omega) (t-a)
+    rw [hcB] at h0 h1
+    have heq : t - a + w = t+w-a := by ring
+    rw [heq] at h1
+    exact (Nat.add_le_add h0 h1).trans (by rw [← hsplit,← ht]; exact window h t w)
+
+set_option maxRecDepth 10000 in
+private theorem table148 : ∀ j : Fin 80,
+    158+148 ≤ expand 8 (158-j.val) + max (158-j.val) (expand 8 j.val) := by decide +kernel
+
+set_option maxRecDepth 10000 in
+private theorem table143 : ∀ j : Fin 90,
+    expand 8 (178-j.val) + max (178-j.val) (expand 8 j.val) ≤ 178+160 →
+    178+143 ≤ expand 8 (178-j.val) + expand 8 j.val := by decide +kernel
+
+private theorem top_bounds {A : Finset ℕ} {N : ℕ} (h : Erdos1.IsSumDistinctSet A N)
+    (hc : A.card = 9) (hN : N ≤ 160) (a w : ℕ) (ha : a ∈ A)
+    (hw : w ≤ N) (hb : ∀ x ∈ A.erase a, x ≤ w) : 148 ≤ N ∧ 143 ≤ w := by
+  obtain ⟨i,j,hji,hij,hbig,_⟩ := top_cut h hc ha hb hw 158 (by decide)
+  have hji' : j.val ≤ i.val := hji
+  have hh := table148 ⟨j.val,by omega⟩
+  have hi : 158-j.val=i.val := by omega
+  change 158+148 ≤ expand 8 (158-j.val) + max (158-j.val) (expand 8 j.val) at hh
+  rw [hi] at hh
+  refine ⟨by omega, ?_⟩
+  obtain ⟨i,j,hji,hij,hbig,hsm⟩ := top_cut h hc ha hb hw 178 (by decide)
+  have hji' : j.val ≤ i.val := hji
+  have hi : 178-j.val=i.val := by omega
+  have hbig' : expand 8 (178-j.val) + max (178-j.val) (expand 8 j.val) ≤ 178+160 := by
+    rw [hi]
+    omega
+  have hh := table143 ⟨j.val,by omega⟩ hbig'
+  change 178+143 ≤ expand 8 (178-j.val) + expand 8 j.val at hh
+  rw [hi] at hh
+  omega
 
 
 private def minFrom (f : ℕ → ℕ) (lo : ℕ) : ℕ → ℕ
@@ -185,7 +254,7 @@ private theorem envelope_sound (P B : Finset ℕ) (hd : Disjoint P B)
     rw [hr] at hh
     have hg := rank_mono B (show t ≤ t+w by omega)
     omega
-  | insert a P ha ih =>
+  | @insert a P ha ih =>
     let U := P ∪ B
     have haB : a ∉ B := fun hx => disjoint_left.mp hd (mem_insert_self _ _) hx
     have haU : a ∉ U := fun hx => (mem_union.mp hx).elim ha haB
@@ -247,6 +316,7 @@ private def bound148 : ℕ → ℕ
   | 1 => 18 | 2 => 54 | 3 => 78 | 4 => 107 | 5 => 129
   | 6 => 141 | 7 => 145 | 8 => 147 | _ => 148
 
+/-- Each row packs a starting budget, a count, and one byte per certified value. -/
 private def stages : ℕ → ℕ → ℕ × ℕ × ℕ × ℕ
   | 1,1 => (1,4,113,0x404040404040404200400000000000000000000000000010101010101010101010101010d02)
   | 1,2 => (1,8,113,0x40404040404041c040000000000000000000000000000000000000101010101010101080300000000000000000000000100818000000000404040404040404201000000000000000000000000000010101010101010101010101010d03)
@@ -434,6 +504,8 @@ private theorem bound_on_subset {A B : Finset ℕ} (h : Erdos1.IsSumDistinctSet 
   change bound148 r ≤ w
   omega
 
+/-- Hash the isolated lowest set bit to its index. The completeness proof
+only uses the fact that changing one bit preserves every other bit. -/
 private def bitIndex (bits : ℕ) : ℕ :=
   let power := bits - (bits &&& (bits-1))
   (0x4a4b0d4c1e0e444d641f230f7f45754e32650a2007241510868027462e763a4f7a331866920b422173081325381640113e8789815c288b47612f8377703b5e50537b2a346c198d675693490c1d4363227e743109061485262d39791791417212373f3d885b8a60826f5d52296b8c55481c627d3005842c789071363c5a5f6e516a541b7c042b8f35596d691a038e58680257010000 >>> (8*(power % 149))) % 256
@@ -473,6 +545,9 @@ private theorem choice_bit (lo hi d a : ℕ) :
 
 private def extend (d a : ℕ) := d ||| (d <<< a) ||| (d >>> a)
 
+/-- A row represents a possible second-smallest value z. Columns represent
+the smallest value w. Three copies of the same mask test w, w+z, and w-z.
+Adding y intersects the mask with its two translates. -/
 private def scatter (step : Nat) : Nat → Nat → Nat
   | 0, bits => bits
   | n+1, bits =>
@@ -663,8 +738,8 @@ private theorem allowed_of_distinct {A P : Finset ℕ} {d a : ℕ}
     rw [sum_insert (fun hx => haP (hT hx)),id_eq]
     change S.sum id = a + T.sum id
     omega
-  have eqST := congrArg Subtype.val (h.2 (a₁ := ⟨S,mem_powerset.mpr (hS.trans hP)⟩)
-    (a₂ := ⟨insert a T,mem_powerset.mpr hT'⟩) hSum)
+  have eqST := congrArg Subtype.val (@h.2 ⟨S,mem_powerset.mpr (hS.trans hP)⟩
+    ⟨insert a T,mem_powerset.mpr hT'⟩ hSum)
   change S = insert a T at eqST
   exact haP (hS (eqST.symm ▸ mem_insert_self a T))
 
@@ -1186,198 +1261,218 @@ private theorem reject_148 : search 8 148 0x400000000000000000000000000000000000
 
 private theorem reject148 : search 8 148 start148 = false := reject_148
 
-theorem no_nine_sum_distinct_148 {A : Finset ℕ}
-    (h : Erdos1.IsSumDistinctSet A 148) (hc : A.card = 9) (hmem : 148 ∈ A) : False := by
-  have hx := search_complete h (fun _ hB hne h8 => bound_on_subset h hc hB hne h8) 8 148 start148
-    (A.erase 148) {148} (by rw [card_erase_of_mem hmem, hc]) (by decide)
-    (erase_subset _ _) (singleton_subset_iff.mpr hmem) (by simp) start_sound
-    (fun x hx => lt_of_le_of_ne (mem_Icc.mp (h.1 (mem_of_mem_erase hx))).2 (mem_erase.mp hx).1)
+/-- Unconditional lower bound on the largest value. -/
+private theorem maximum_ge_148 {A : Finset ℕ} {N : ℕ} (h : Erdos1.IsSumDistinctSet A N)
+    (hc : A.card = 9) : 148 ≤ N := by
+  by_contra! hN
+  have hn : A.Nonempty := card_pos.mp (by omega)
+  have ha := max'_mem A hn
+  have hb := top_bounds h hc (by omega) (A.max' hn) N ha le_rfl
+    (fun _ hx => (mem_Icc.mp (h.1 (mem_of_mem_erase hx))).2)
+  omega
+
+/-- Every nine-element sum-distinct set has maximum at least 149. -/
+private theorem maximum_ge_149 {A : Finset ℕ} {N : ℕ} (h : Erdos1.IsSumDistinctSet A N)
+    (hc : A.card=9) : 149 ≤ N := by
+  by_contra! hN
+  have h148 := maximum_ge_148 h hc
+  have he : N=148 := by omega
+  subst N
+  have hn : A.Nonempty := card_pos.mp (by omega)
+  let a := A.max' hn
+  have ha := max'_mem A hn
+  have hh : Erdos1.IsSumDistinctSet A a :=
+    ⟨fun x hx => mem_Icc.mpr ⟨(mem_Icc.mp (h.1 hx)).1,le_max' A x hx⟩,h.2⟩
+  have ha148 := maximum_ge_148 hh hc
+  have haU := (mem_Icc.mp (h.1 ha)).2
+  have ea : a=148 := by omega
+  have hmem : 148 ∈ A := ea ▸ ha
+  have hx := search_complete h (fun _ hB hne h8 => bound_on_subset h hc hB hne h8) 8 148 start148 (A.erase 148) {148}
+    (by rw [card_erase_of_mem hmem,hc]) (by decide) (erase_subset _ _) (singleton_subset_iff.mpr hmem)
+    (by simp) start_sound (fun x hx =>
+      lt_of_le_of_ne (mem_Icc.mp (h.1 (mem_of_mem_erase hx))).2 (mem_erase.mp hx).1)
   exact Bool.false_ne_true (reject148.symm.trans hx)
 
-end OMA.Erdos1H148
 
-section
-open Finset
-open scoped Pointwise
+private lemma neg_mem_sub {P : Finset ℤ} {z : ℤ} (hz : z ∈ P - P) : -z ∈ P - P := by
+  obtain ⟨a, ha, b, hb, rfl⟩ := mem_sub.mp hz
+  exact mem_sub.mpr ⟨b, hb, a, ha, by ring⟩
 
-theorem OMA.solution : OMA.R_Erdos1_erdos_1_variants_least_N_9_R2_H1_R1.H1 := by
-  intro B hB h148 hc _ _ hBsd P D C _ R hR _ _ _ _ hedges
-  by_contra! hnone
-  have hRC : R ⊆ C := (mem_powersetCard.mp hR).1
-  have hR3 : R.card = 3 := (mem_powersetCard.mp hR).2
-  have hBne : B.Nonempty := card_pos.mp (by omega)
-  have hBmin_le : B.min' hBne ≤ 148 := (mem_Icc.mp (hB (min'_mem B hBne))).2
-  have hRmem : ∀ r ∈ R, r ≤ B.min' (card_pos.mp (by omega)) - 1 ∧ 1 ≤ r ∧ (r : ℤ) ∉ D := by
-    intro r hr
-    have hrC := mem_filter.mp (hRC hr)
-    have hrIcc := mem_Icc.mp hrC.1
-    exact ⟨hrIcc.2, hrIcc.1, hrC.2⟩
-  have hRsub : R ⊆ Icc 1 148 := by
-    intro r hr
-    rcases hRmem r hr with ⟨hr1, hr2, _⟩
-    exact mem_Icc.mpr ⟨hr2, by omega⟩
-  have hdisj_RB : Disjoint R B := by
-    rw [disjoint_left]
-    intro r hr hrB
-    have hr1 := (hRmem r hr).1
-    have hle : B.min' hBne ≤ r := min'_le B r hrB
-    have hpos : 1 ≤ B.min' hBne := (mem_Icc.mp (hB (min'_mem B hBne))).1
+private lemma collision_of_not_distinct {A : Finset ℕ} {M : ℕ}
+    (hsub : A ⊆ Icc 1 M) (hnot : ¬ Erdos1.IsSumDistinctSet A M) :
+    ∃ X ⊆ A, ∃ Y ⊆ A, Disjoint X Y ∧ X ≠ Y ∧ X.sum id = Y.sum id := by
+  classical
+  have hinj : ¬ Function.Injective (fun S : A.powerset ↦ S.val.sum id) := by
+    intro hi
+    exact hnot ⟨hsub, hi⟩
+  simp only [Function.Injective, not_forall] at hinj
+  obtain ⟨S₁, S₂, hsum, hne⟩ := hinj
+  have hval_ne : S₁.val ≠ S₂.val := fun h ↦ hne (Subtype.ext h)
+  have hS₁ : S₁.val ⊆ A := mem_powerset.mp S₁.property
+  have hS₂ : S₂.val ⊆ A := mem_powerset.mp S₂.property
+  let X := S₁.val \ S₂.val
+  let Y := S₂.val \ S₁.val
+  have hX : X ⊆ A := sdiff_subset.trans hS₁
+  have hY : Y ⊆ A := sdiff_subset.trans hS₂
+  have hdisj : Disjoint X Y := disjoint_sdiff_sdiff
+  have hXY_ne : X ≠ Y := by
+    intro heq
+    have hX0 : X = ∅ := disjoint_self.mp (heq ▸ hdisj)
+    have hY0 : Y = ∅ := heq ▸ hX0
+    have h12 : S₁.val ⊆ S₂.val := sdiff_eq_empty_iff_subset.mp hX0
+    have h21 : S₂.val ⊆ S₁.val := sdiff_eq_empty_iff_subset.mp hY0
+    exact hval_ne (Subset.antisymm h12 h21)
+  have h1 : X ∪ (S₁.val ∩ S₂.val) = S₁.val := sdiff_union_inter S₁.val S₂.val
+  have h2 : Y ∪ (S₁.val ∩ S₂.val) = S₂.val := by
+    rw [inter_comm]
+    exact sdiff_union_inter S₂.val S₁.val
+  have hd1 : Disjoint X (S₁.val ∩ S₂.val) :=
+    disjoint_sdiff_self_left.mono_right inter_subset_right
+  have hd2 : Disjoint Y (S₁.val ∩ S₂.val) :=
+    disjoint_sdiff_self_left.mono_right inter_subset_left
+  have hs1 : X.sum id + (S₁.val ∩ S₂.val).sum id = S₁.val.sum id := by
+    rw [← sum_union hd1, h1]
+  have hs2 : Y.sum id + (S₁.val ∩ S₂.val).sum id = S₂.val.sum id := by
+    rw [← sum_union hd2, h2]
+  exact ⟨X, hX, Y, hY, hdisj, hXY_ne, by omega⟩
+
+theorem prove_h1 : OMA.R_Erdos1_erdos_1_variants_least_N_9_R2_H1_R1.H1 := by
+  classical
+  intro B hB148 _ hcB _ _ hBi
+  dsimp only
+  intro _ R hR _ _ _ _ hedges
+  let P : Finset ℤ := B.powerset.image (fun S ↦ ((S.sum id : ℕ) : ℤ))
+  let D : Finset ℤ := P - P
+  have hnB : B.Nonempty := card_pos.mp (by omega)
+  let C : Finset ℕ := (Icc 1 (B.min' hnB - 1)).filter fun (x : ℕ) ↦ (x : ℤ) ∉ D
+  obtain ⟨hRC, hcR⟩ : R ⊆ C ∧ R.card = 3 := mem_powersetCard.mp hR
+  have hR_lt_B : ∀ r ∈ R, ∀ b ∈ B, r < b := by
+    intro r hr b hb
+    have hrIcc := (mem_filter.mp (hRC hr)).1
+    have hrhi := (mem_Icc.mp hrIcc).2
+    have hmin_le : B.min' hnB ≤ b := B.min'_le b hb
+    have hmin_pos : 1 ≤ B.min' hnB := (mem_Icc.mp (hB148 (B.min'_mem hnB))).1
     omega
-  have hDneg : ∀ z ∈ D, -z ∈ D := by
-    intro z hz
-    rcases mem_sub.mp hz with ⟨a, ha, b, hb, hab⟩
-    exact mem_sub.mpr ⟨b, hb, a, ha, by omega⟩
-  let A : Finset ℕ := B ∪ R
-  have hAsub : A ⊆ Icc 1 148 := union_subset hB hRsub
-  have h148A : 148 ∈ A := mem_union_left R h148
-  have hA9 : A.card = 9 := by
-    dsimp [A]
-    rw [card_union_of_disjoint hdisj_RB.symm, hc, hR3]
-  have hAsd : Erdos1.IsSumDistinctSet A 148 := by
-    refine ⟨hAsub, ?_⟩
-    intro ⟨S, hSA⟩ ⟨T, hTA⟩ hsum
-    dsimp at hsum
-    suffices hST : S = T by subst hST; rfl
-    by_contra hne
-    have hSA' : S ⊆ B ∪ R := mem_powerset.mp hSA
-    have hTA' : T ⊆ B ∪ R := mem_powerset.mp hTA
-    let S' : Finset ℕ := S \ T
-    let T' : Finset ℕ := T \ S
-    have hS'sub : S' ⊆ B ∪ R := sdiff_subset.trans hSA'
-    have hT'sub : T' ⊆ B ∪ R := sdiff_subset.trans hTA'
-    have hdisjST : Disjoint S' T' := disjoint_sdiff_sdiff
-    have hne' : S' ≠ T' := by
-      intro heq
-      have hT'empty : T' = ∅ :=
-        eq_empty_of_forall_notMem fun x hx => disjoint_left.mp (heq ▸ hdisjST) hx hx
-      have hS'empty : S' = ∅ := heq.trans hT'empty
-      exact hne (Subset.antisymm (sdiff_eq_empty_iff_subset.mp hS'empty)
-        (sdiff_eq_empty_iff_subset.mp hT'empty))
-    have hsum' : S'.sum id = T'.sum id := by
-      have hS'eq' : S \ (S ∩ T) = S' := by ext x; simp [S']
-      have hT'eq' : T \ (T ∩ S) = T' := by ext x; simp [T']
-      have hs1 : S'.sum id + (S ∩ T).sum id = S.sum id := by
-        rw [← hS'eq', sum_sdiff inter_subset_left]
-      have hs2 : T'.sum id + (T ∩ S).sum id = T.sum id := by
-        rw [← hT'eq', sum_sdiff inter_subset_left]
-      rw [inter_comm T S] at hs2
-      omega
-    let U : Finset ℕ := S' ∩ R
-    let SB : Finset ℕ := S' ∩ B
-    let V : Finset ℕ := T' ∩ R
-    let TB : Finset ℕ := T' ∩ B
-    have hUR : U ⊆ R := inter_subset_right
-    have hVR : V ⊆ R := inter_subset_right
-    have hSBB : SB ⊆ B := inter_subset_right
-    have hTBB : TB ⊆ B := inter_subset_right
-    have hdisjUV : Disjoint U V := hdisjST.mono inter_subset_left inter_subset_left
-    have hdisjSBU : Disjoint SB U := hdisj_RB.symm.mono inter_subset_right inter_subset_right
-    have hdisjTBV : Disjoint TB V := hdisj_RB.symm.mono inter_subset_right inter_subset_right
-    have hS'eq : S' = SB ∪ U := by
-      ext x
-      simp only [mem_union, mem_inter, SB, U]
-      constructor
-      · intro hx
-        rcases mem_union.mp (hS'sub hx) with hxB | hxR
-        · exact Or.inl ⟨hx, hxB⟩
-        · exact Or.inr ⟨hx, hxR⟩
-      · rintro (⟨hx, _⟩ | ⟨hx, _⟩) <;> exact hx
-    have hT'eq : T' = TB ∪ V := by
-      ext x
-      simp only [mem_union, mem_inter, TB, V]
-      constructor
-      · intro hx
-        rcases mem_union.mp (hT'sub hx) with hxB | hxR
-        · exact Or.inl ⟨hx, hxB⟩
-        · exact Or.inr ⟨hx, hxR⟩
-      · rintro (⟨hx, _⟩ | ⟨hx, _⟩) <;> exact hx
-    have hS'sum : S'.sum id = SB.sum id + U.sum id := by
-      rw [hS'eq, sum_union hdisjSBU]
-    have hT'sum : T'.sum id = TB.sum id + V.sum id := by
-      rw [hT'eq, sum_union hdisjTBV]
-    have hUV_D : ((U.sum id : ℕ) : ℤ) - (V.sum id : ℕ) ∈ D := by
-      have hTBP : ((TB.sum id : ℕ) : ℤ) ∈ P :=
-        mem_image.mpr ⟨TB, mem_powerset.mpr hTBB, rfl⟩
-      have hSBP : ((SB.sum id : ℕ) : ℤ) ∈ P :=
-        mem_image.mpr ⟨SB, mem_powerset.mpr hSBB, rfl⟩
-      have heqZ : ((U.sum id : ℕ) : ℤ) - (V.sum id : ℕ) = (TB.sum id : ℕ) - (SB.sum id : ℕ) := by
-        omega
-      rw [heqZ]
-      exact mem_sub.mpr ⟨_, hTBP, _, hSBP, rfl⟩
-    have hVU_D : ((V.sum id : ℕ) : ℤ) - (U.sum id : ℕ) ∈ D := by
-      have := hDneg _ hUV_D
-      convert this using 1
-      ring
-    have hUVcard : U.card + V.card ≤ 3 := by
-      rw [← card_union_of_disjoint hdisjUV, ← hR3]
-      exact card_le_card (union_subset hUR hVR)
-    have hnotzero : U.card + V.card ≠ 0 := by
-      intro hz
-      have hU0 : U = ∅ := card_eq_zero.mp (by omega)
-      have hV0 : V = ∅ := card_eq_zero.mp (by omega)
-      have hSBsum : SB.sum id = TB.sum id := by
-        rw [hU0, sum_empty] at hS'sum
-        rw [hV0, sum_empty] at hT'sum
-        omega
-      have hSBeqTB := hBsd SB (mem_powerset.mpr hSBB) TB (mem_powerset.mpr hTBB) hSBsum
-      apply hne'
-      rw [hS'eq, hT'eq, hU0, hV0, hSBeqTB]
-    have hnotone : U.card + V.card ≠ 1 := by
-      intro h1
-      have handle1 : ∀ (X : Finset ℕ), X ⊆ R → X.card = 1 → ((X.sum id : ℕ) : ℤ) ∈ D → False := by
-        intro X hXR hXc hXD
-        rcases card_eq_one.mp hXc with ⟨r, rfl⟩
-        have hrR : r ∈ R := hXR (mem_singleton_self r)
-        simp only [sum_singleton, id_eq] at hXD
-        exact (hRmem r hrR).2.2 hXD
-      rcases (by omega : (U.card = 1 ∧ V.card = 0) ∨ (U.card = 0 ∧ V.card = 1)) with ⟨hU1, hV0⟩ | ⟨hU0, hV1⟩
-      · have hVe : V = ∅ := card_eq_zero.mp hV0
-        rw [hVe, sum_empty, Nat.cast_zero, sub_zero] at hUV_D
-        exact handle1 U hUR hU1 hUV_D
-      · have hUe : U = ∅ := card_eq_zero.mp hU0
-        rw [hUe, sum_empty, Nat.cast_zero, sub_zero] at hVU_D
-        exact handle1 V hVR hV1 hVU_D
-    have hnottwo : U.card + V.card ≠ 2 := by
-      intro h2
-      have handle_pair : ∀ (X : Finset ℕ), X ⊆ R → X.card = 2 → ((X.sum id : ℕ) : ℤ) ∈ D → False := by
-        intro X hXR hXc hXD
-        rcases card_eq_two.mp hXc with ⟨x, y, hxy, rfl⟩
-        have hxR : x ∈ R := hXR (mem_insert_self x {y})
-        have hyR : y ∈ R := hXR (mem_insert_of_mem (mem_singleton_self y))
-        simp only [sum_pair hxy, id_eq] at hXD
-        rcases lt_or_gt_of_ne hxy with hlt | hlt
-        · have hadd : (y : ℤ) + x ∈ D := by convert hXD using 1; push_cast; ring
-          exact (hedges x hxR y hyR hlt).2 hadd
-        · have hadd : (x : ℤ) + y ∈ D := by convert hXD using 1; push_cast; ring
-          exact (hedges y hyR x hxR hlt).2 hadd
-      rcases (by omega : (U.card = 2 ∧ V.card = 0) ∨ (U.card = 0 ∧ V.card = 2) ∨ (U.card = 1 ∧ V.card = 1)) with
-        ⟨hU2, hV0⟩ | ⟨hU0, hV2⟩ | ⟨hU1, hV1⟩
-      · have hVe : V = ∅ := card_eq_zero.mp hV0
-        rw [hVe, sum_empty, Nat.cast_zero, sub_zero] at hUV_D
-        exact handle_pair U hUR hU2 hUV_D
-      · have hUe : U = ∅ := card_eq_zero.mp hU0
-        rw [hUe, sum_empty, Nat.cast_zero, sub_zero] at hVU_D
-        exact handle_pair V hVR hV2 hVU_D
-      · rcases card_eq_one.mp hU1 with ⟨x, hUx⟩
-        rcases card_eq_one.mp hV1 with ⟨y, hVy⟩
-        have hxR : x ∈ R := hUR (hUx ▸ mem_singleton_self x)
-        have hyR : y ∈ R := hVR (hVy ▸ mem_singleton_self y)
-        have hxy : x ≠ y := by
-          intro hxy
-          have := disjoint_left.mp hdisjUV (hUx ▸ mem_singleton_self x) (hVy ▸ hxy ▸ mem_singleton_self x)
-          exact this
-        rw [hUx, hVy, sum_singleton, sum_singleton, id_eq] at hUV_D hVU_D
-        rcases lt_or_gt_of_ne hxy with hlt | hlt
-        · exact (hedges x hxR y hyR hlt).1 hVU_D
-        · exact (hedges y hyR x hxR hlt).1 hUV_D
-    have hUV3 : U.card + V.card = 3 := by omega
-    have hUVeqR : U ∪ V = R := by
-      apply eq_of_subset_of_card_le (union_subset hUR hVR)
-      rw [card_union_of_disjoint hdisjUV, hUV3, hR3]
-    have hVeq : V = R \ U := by
-      rw [← hUVeqR, union_sdiff_left, sdiff_eq_self_of_disjoint hdisjUV.symm]
-    rw [hVeq] at hUV_D
-    exact hnone U (mem_powerset.mpr hUR) hUV_D
-  exact OMA.Erdos1H148.no_nine_sum_distinct_148 hAsd hA9 h148A
+  have hdisBR : Disjoint B R :=
+    disjoint_left.mpr fun b hb hr ↦ (hR_lt_B b hr b hb).false
+  have hR148 : R ⊆ Icc 1 148 := by
+    intro r hr
+    have hrIcc := (mem_filter.mp (hRC hr)).1
+    have hrlo := (mem_Icc.mp hrIcc).1
+    have hlt := hR_lt_B r hr (B.min' hnB) (B.min'_mem hnB)
+    have hmin148 := (mem_Icc.mp (hB148 (B.min'_mem hnB))).2
+    exact mem_Icc.mpr ⟨hrlo, by omega⟩
+  have hBR148 : B ∪ R ⊆ Icc 1 148 := union_subset hB148 hR148
+  have hcard9 : (B ∪ R).card = 9 := by
+    rw [card_union_of_disjoint hdisBR, hcB, hcR]
+  have hnot_dist : ¬ Erdos1.IsSumDistinctSet (B ∪ R) 148 := by
+    intro hd
+    have h149 := maximum_ge_149 hd hcard9
+    omega
+  obtain ⟨X, hX, Y, hY, hXY_disj, hXY_ne, hXY_sum⟩ :=
+    collision_of_not_distinct hBR148 hnot_dist
+  let SB := X ∩ B
+  let U := X ∩ R
+  let TB := Y ∩ B
+  let V := Y ∩ R
+  have hX_split : SB ∪ U = X := by
+    rw [← inter_union_distrib_left]
+    exact inter_eq_left.mpr hX
+  have hY_split : TB ∪ V = Y := by
+    rw [← inter_union_distrib_left]
+    exact inter_eq_left.mpr hY
+  have hdX : Disjoint SB U := hdisBR.mono inter_subset_right inter_subset_right
+  have hdY : Disjoint TB V := hdisBR.mono inter_subset_right inter_subset_right
+  have hsumX : SB.sum id + U.sum id = X.sum id := by rw [← sum_union hdX, hX_split]
+  have hsumY : TB.sum id + V.sum id = Y.sum id := by rw [← sum_union hdY, hY_split]
+  have hTB_mem : ((TB.sum id : ℕ) : ℤ) ∈ P :=
+    mem_image.mpr ⟨TB, mem_powerset.mpr inter_subset_right, rfl⟩
+  have hSB_mem : ((SB.sum id : ℕ) : ℤ) ∈ P :=
+    mem_image.mpr ⟨SB, mem_powerset.mpr inter_subset_right, rfl⟩
+  have hUV_diff : ((U.sum id : ℕ) : ℤ) - ((V.sum id : ℕ) : ℤ) ∈ D := by
+    refine mem_sub.mpr ⟨((TB.sum id : ℕ) : ℤ), hTB_mem, ((SB.sum id : ℕ) : ℤ), hSB_mem, ?_⟩
+    omega
+  have hVU_diff : ((V.sum id : ℕ) : ℤ) - ((U.sum id : ℕ) : ℤ) ∈ D := by
+    have hneg := neg_mem_sub hUV_diff
+    convert hneg using 1
+    ring
+  have hUR : U ⊆ R := inter_subset_right
+  have hVR : V ⊆ R := inter_subset_right
+  have hUV_disj : Disjoint U V := hXY_disj.mono inter_subset_left inter_subset_left
+  have hUV_ne : U ≠ V := by
+    intro heq
+    have hU0 : U = ∅ := disjoint_self.mp (heq ▸ hUV_disj)
+    have hV0 : V = ∅ := heq ▸ hU0
+    have hSB_TB : SB.sum id = TB.sum id := by
+      rw [hU0, sum_empty, add_zero] at hsumX
+      rw [hV0, sum_empty, add_zero] at hsumY
+      exact hsumX.trans (hXY_sum.trans hsumY.symm)
+    have heqB : SB = TB :=
+      hBi SB (mem_powerset.mpr inter_subset_right) TB (mem_powerset.mpr inter_subset_right) hSB_TB
+    apply hXY_ne
+    rw [← hX_split, ← hY_split, heqB, hU0, hV0]
+  have hUV_sub : U ∪ V ⊆ R := union_subset hUR hVR
+  have hUV_card_le : U.card + V.card ≤ 3 := by
+    rw [← card_union_of_disjoint hUV_disj]
+    exact (card_le_card hUV_sub).trans_eq hcR
+  have h_not_single : ∀ {W Z : Finset ℕ}, W ⊆ R → W.card = 1 → Z = ∅ →
+      ((W.sum id : ℕ) : ℤ) - ((Z.sum id : ℕ) : ℤ) ∈ D → False := by
+    intro W Z hWR hW1 hZ0 hmem
+    obtain ⟨w, rfl⟩ := card_eq_one.mp hW1
+    have hwR : w ∈ R := singleton_subset_iff.mp hWR
+    have hwnotD : (w : ℤ) ∉ D := (mem_filter.mp (hRC hwR)).2
+    rw [hZ0, sum_singleton, sum_empty, id_eq, Nat.cast_zero, sub_zero] at hmem
+    exact hwnotD hmem
+  have h_not_pair0 : ∀ {W Z : Finset ℕ}, W ⊆ R → W.card = 2 → Z = ∅ →
+      ((W.sum id : ℕ) : ℤ) - ((Z.sum id : ℕ) : ℤ) ∈ D → False := by
+    intro W Z hWR hW2 hZ0 hmem
+    obtain ⟨u, v, huv, rfl⟩ := card_eq_two.mp hW2
+    have huR : u ∈ R := hWR (mem_insert_self u {v})
+    have hvR : v ∈ R := hWR (mem_insert_of_mem (mem_singleton_self v))
+    rw [hZ0, sum_pair huv, sum_empty, id_eq, id_eq, Nat.cast_add, Nat.cast_zero, sub_zero] at hmem
+    rcases lt_or_gt_of_ne huv with hlt | hgt
+    · rw [add_comm] at hmem
+      exact (hedges u huR v hvR hlt).2 hmem
+    · exact (hedges v hvR u huR hgt).2 hmem
+  have h_not_11 : ∀ (hU1 : U.card = 1) (hV1 : V.card = 1), False := by
+    intro hU1 hV1
+    obtain ⟨u, hUu⟩ := card_eq_one.mp hU1
+    obtain ⟨v, hVv⟩ := card_eq_one.mp hV1
+    have huR : u ∈ R := hUR (hUu ▸ mem_singleton_self u)
+    have hvR : v ∈ R := hVR (hVv ▸ mem_singleton_self v)
+    have huv : u ≠ v := by
+      rintro rfl
+      exact hUV_ne (hUu.trans hVv.symm)
+    rcases lt_or_gt_of_ne huv with hlt | hgt
+    · rw [hUu, hVv, sum_singleton, sum_singleton, id_eq, id_eq] at hVU_diff
+      exact (hedges u huR v hvR hlt).1 hVU_diff
+    · rw [hUu, hVv, sum_singleton, sum_singleton, id_eq, id_eq] at hUV_diff
+      exact (hedges v hvR u huR hgt).1 hUV_diff
+  by_cases hsum3 : U.card + V.card = 3
+  · have hunion_card : (U ∪ V).card = R.card := by
+      rw [card_union_of_disjoint hUV_disj, hcR, hsum3]
+    have hunion_eq : U ∪ V = R := eq_of_subset_of_card_le hUV_sub hunion_card.ge
+    have hV_eq : V = R \ U := by
+      rw [← hunion_eq]
+      exact (union_sdiff_cancel_left hUV_disj).symm
+    refine ⟨U, mem_powerset.mpr hUR, ?_⟩
+    rwa [← hV_eq]
+  · have hsum_lt3 : U.card + V.card < 3 := lt_of_le_of_ne hUV_card_le hsum3
+    have hU_le2 : U.card ≤ 2 := by omega
+    have hV_le2 : V.card ≤ 2 := by omega
+    rcases (show U.card = 0 ∨ U.card = 1 ∨ U.card = 2 by omega) with hUc | hUc | hUc <;>
+      rcases (show V.card = 0 ∨ V.card = 1 ∨ V.card = 2 by omega) with hVc | hVc | hVc
+    · exact False.elim (hUV_ne ((card_eq_zero.mp hUc).trans (card_eq_zero.mp hVc).symm))
+    · exact False.elim (h_not_single hVR hVc (card_eq_zero.mp hUc) hVU_diff)
+    · exact False.elim (h_not_pair0 hVR hVc (card_eq_zero.mp hUc) hVU_diff)
+    · exact False.elim (h_not_single hUR hUc (card_eq_zero.mp hVc) hUV_diff)
+    · exact False.elim (h_not_11 hUc hVc)
+    · omega
+    · exact False.elim (h_not_pair0 hUR hUc (card_eq_zero.mp hVc) hUV_diff)
+    · omega
+    · omega
 
-end
+end Erdos1LeastN9R2H1R1H1
+
+theorem OMA.solution : OMA.R_Erdos1_erdos_1_variants_least_N_9_R2_H1_R1.H1 :=
+  Erdos1LeastN9R2H1R1H1.prove_h1
